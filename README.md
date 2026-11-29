@@ -50,6 +50,10 @@ Everyone needs internet. Phones connect straight to the host's screen; PeerJS's 
 
 Everyone can play in a web browser with no download; the Android app is optional. Players can add their own songs to the pool, and they must be added before the host starts a game. On a joined phone, tap **Add songs** (or **Add a music folder** where the browser allows it, which is Chrome on Android and computers; iPhone Safari only has Add songs, so choose several files at once). Added songs are shared straight away. The host's game then mixes those songs in with the host's own library (there's a checkbox under Game options to turn that off). Nothing is uploaded or saved: when a shared song comes up, the host asks that phone for a short clip, plays it, and forgets it. The phone has to stay connected with the page open. If it has left, the game says so and skips to the next song. This works from the GitHub Pages address and the Android app, not in the claude.ai copy.
 
+### Abroad mode
+
+A player who is not in the room with the main crowd taps **I'm not in the room: play the music on my phone** after joining. From then on the host sends each clip to that phone as small mono sound when the song starts, and the phone plays it. Players in the room still hear the music only from the host's phone. Limits: the clip arrives a moment after it starts on the host (usually under a second or two on a good connection), so abroad players answer a little later, and a pause or restart on the host does not pause or restart the abroad phone. Phones need their sound on. It works from the GitHub Pages address and the Android app, not the claude.ai copy.
+
 **In the claude.ai copy:** share the game from the page's **Share** menu. Players open it, tap **Join as a player** and pick their team. They need to be signed in to claude.ai.
 
 ## Rounds

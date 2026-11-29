@@ -20,6 +20,8 @@ window.Online = (() => {
   let lastSent = '';
   let lastSentAt = 0;
   let myTeam = loadJSON(TEAM_KEY);
+  const AWAY_KEY = 'musicalWhits.away';
+  let away = loadJSON(AWAY_KEY) === true; // this phone is away from the main crowd and hears the clips itself
   // 'claude' in the claude.ai copy, otherwise 'code' (room codes) once PeerRoom is loaded.
   let mode = null;
   let roomCode = null;
@@ -38,7 +40,7 @@ window.Online = (() => {
       listen();
       // A player who can't edit the game opens straight onto their buzzer.
       if (!canHost && screen === 'home') screen = 'player';
-      if (myTeam !== null) room.presence({ team: myTeam }).catch(() => {});
+      if (myTeam !== null) room.presence({ team: myTeam, away }).catch(() => {});
       render();
       return;
     }
@@ -83,7 +85,7 @@ window.Online = (() => {
         if (screen === 'player') render();
       });
       listen();
-      if (myTeam !== null) room.presence({ team: myTeam });
+      if (myTeam !== null || away) room.presence({ team: myTeam, away });
     } catch (err) {
       room = null;
       linkStatus = 'Could not connect: ' + (err.message || err.type || 'no internet') + '. Check your internet and try again.';
@@ -115,15 +117,18 @@ window.Online = (() => {
     room.on('state', (msg) => {
       if (msg.sameTab || !msg.data || typeof msg.data !== 'object') return;
       hostState = msg.data;
+      if (awayNode && (msg.data.key !== awayKey || msg.data.done)) stopAway();
       hostHeardAt = Date.now();
       if (screen === 'player') render();
     });
     if (mode === 'code' && room.sendTo) listenForSongs();
+    if (mode === 'code' && room.send) room.on('clip-audio', (msg) => playAwayClip((msg && msg.data) || {}));
     if (mode === 'code' && room.send) room.on('clip-req', (msg) => answerClipRequest((msg && msg.data) || {}));
     room.onPeers((change) => {
       if (change.joined.length) lastSent = '';
       if ((change.left || []).length) change.left.forEach((p) => forgetPhone(p.peer));
       if (isHosting()) {
+        pushAway();
         change.joined.forEach(onPlayerUpdate);
         change.updated.forEach(onPlayerUpdate);
         // The round's intro explains how to answer, which depends on whether phones are in.
@@ -271,8 +276,81 @@ window.Online = (() => {
     return out;
   }
 
+  // ---------- abroad mode ----------
+  // A phone that is not in the room with the main crowd hears each clip on its own speaker:
+  // the host sends the clip once, as small mono sound, when the song starts.
+
+  let awayNode = null;
+  let awayKey = null;
+  let awayClip = null; // host: { key, pcm, sent: Set of phones that already have it }
+
+  function awayCard() {
+    return `<div class="share-card away-card">
+      <button class="btn ${away ? 'btn-primary btn-small' : 'btn-secondary'}" data-online="away">${away ? 'Hearing the music on this phone · tap to stop' : "I'm not in the room: play the music on my phone"}</button>
+      <p class="hint">${away ? 'Turn your volume up. Each clip arrives a moment after it starts on the host.' : 'Tap this if you are somewhere else, so you can hear the songs too.'}</p>
+    </div>`;
+  }
+
+  function setAway(on) {
+    away = on;
+    saveJSON(AWAY_KEY, on);
+    if (!on) stopAway();
+    else getCtx(); // wakes the phone's sound so the next clip can play
+    if (room && myTeam !== null) room.presence({ team: myTeam, away }).catch(() => {});
+    else if (room) room.presence({ away }).catch(() => {});
+    render();
+  }
+
+  function stopAway() {
+    if (awayNode) { try { awayNode.stop(); } catch (e) { /* already stopped */ } }
+    awayNode = null;
+  }
+
+  function playAwayClip(d) {
+    if (!away || !d.pcm || !d.rate) return;
+    stopAway();
+    try {
+      const raw = d.pcm instanceof ArrayBuffer ? d.pcm : d.pcm.buffer.slice(d.pcm.byteOffset, d.pcm.byteOffset + d.pcm.byteLength);
+      const i16 = new Int16Array(raw, 0, Math.floor(raw.byteLength / 2));
+      const rate = d.rate >= 8000 && d.rate <= 48000 ? d.rate : CLIP_RATE;
+      const ctx = getCtx();
+      const buffer = ctx.createBuffer(1, Math.max(1, i16.length), rate);
+      const ch = buffer.getChannelData(0);
+      for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+      const node = ctx.createBufferSource();
+      node.buffer = buffer;
+      node.connect(ctx.destination);
+      node.start();
+      awayNode = node;
+      awayKey = d.key;
+    } catch (e) { /* this phone could not play the clip */ }
+  }
+
+  // Host: the clip for this song has started, so send it to every phone that is away.
+  function clipStarted(c) {
+    if (mode !== 'code' || !isHosting() || !room.sendTo) return;
+    const t = c && c.tracks && c.tracks[0];
+    if (!t || !t.buffer) return;
+    const key = itemKey();
+    if (awayClip && awayClip.key === key) { pushAway(); return; }
+    awayClip = { key, pcm: clipToPcm(t.buffer, c.start, c.duration).buffer, sent: new Set() };
+    pushAway();
+  }
+
+  function pushAway() {
+    if (!awayClip || !isHosting() || !room.sendTo) return;
+    room.peers().forEach((p) => {
+      if (p.sameTab || !p.presence.away || awayClip.sent.has(p.peer)) return;
+      if (room.sendTo(p.peer, 'clip-audio', { key: awayClip.key, rate: CLIP_RATE, pcm: awayClip.pcm })) awayClip.sent.add(p.peer);
+    });
+  }
+
   function shareCard() {
     if (mode !== 'code' || !room || !room.send) return '';
+    return awayCard() + songsCard();
+  }
+
+  function songsCard() {
     const n = library.length;
     const accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac';
     const folder = canFolderPick()
@@ -382,7 +460,7 @@ window.Online = (() => {
   function chooseTeam(i) {
     myTeam = i;
     saveJSON(TEAM_KEY, i);
-    room.presence({ team: i }).catch(() => {});
+    room.presence({ team: i, away }).catch(() => {});
     render();
   }
 
@@ -399,7 +477,7 @@ window.Online = (() => {
     if (screen !== 'player' || !room || myTeam === null || !s || !s.open || !s.choices || c >= s.choices.length) return;
     if (teamPick() !== undefined) return;
     myPick = { q: s.key, c };
-    room.presence({ team: myTeam, q: s.key, c }).catch(() => {});
+    room.presence({ team: myTeam, away, q: s.key, c }).catch(() => {});
     if (navigator.vibrate) navigator.vibrate(60);
     render();
   }
@@ -549,6 +627,7 @@ window.Online = (() => {
     if (a === 'join') { screen = 'player'; render(); }
     else if (a === 'leave') { screen = 'home'; render(); }
     else if (a === 'team') chooseTeam(+el.dataset.team);
+    else if (a === 'away') setAway(!away);
     else if (a === 'switch') { myTeam = null; saveJSON(TEAM_KEY, null); room.presence({ team: null }).catch(() => {}); render(); }
     else if (a === 'choice') pick(+el.dataset.choice);
     else if (a === 'share') setSharing(!sharing);
@@ -561,5 +640,5 @@ window.Online = (() => {
   });
 
   setTimeout(start); // after window.Online exists, since start() re-renders
-  return { renderPlayer, homeCard, afterRender, pick, phoneCount, teamHasPhone, canPool, setSharing, songsChanged: sendSongs, poolInfo, poolSongs, ownerLabel, fetchClip };
+  return { renderPlayer, homeCard, afterRender, pick, phoneCount, teamHasPhone, canPool, setSharing, clipStarted, songsChanged: sendSongs, poolInfo, poolSongs, ownerLabel, fetchClip };
 })();

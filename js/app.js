@@ -354,6 +354,7 @@ async function playClip() {
     await clip.play();
     if (clip !== mine) { mine.stop(); return; }
     if (st.clipStart == null) st.clipStart = clip.start;
+    if (window.Online) Online.clipStarted(clip);
     updatePlayButton();
   } catch (e) {
     clip = null;
