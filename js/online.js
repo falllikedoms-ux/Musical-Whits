@@ -274,13 +274,26 @@ window.Online = (() => {
   function shareCard() {
     if (mode !== 'code' || !room || !room.send) return '';
     const n = library.length;
-    if (!n) {
-      return '<p class="hint" style="text-align:center">Want your own songs in the game? Add some under <b>Songs</b> (Menu, then Songs), then rejoin and tap <b>Share my songs</b>.</p>';
-    }
+    const accept = 'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac';
+    const folder = canFolderPick()
+      ? '<label class="btn btn-secondary file-btn">Add a music folder<input class="file-input" type="file" webkitdirectory multiple data-library-add data-share-add></label>'
+      : '';
     return `<div class="share-card">
-      <button class="btn ${sharing ? 'btn-primary btn-small' : 'btn-secondary'}" data-online="share">${sharing ? `Sharing ${n} song${n === 1 ? '' : 's'} · tap to stop` : `Share my ${n} song${n === 1 ? '' : 's'}`}</button>
-      <p class="hint">Only a short clip is sent when one of your songs plays, and nothing is saved. Keep this page open during the show.</p>
+      <p class="hint" style="text-align:center">Add songs from this phone so they can come up in the game. The music plays on the host's phone, and only a short clip is sent when one of your songs is picked. Nothing is uploaded or saved.</p>
+      <div class="row" style="justify-content:center">
+        <label class="btn btn-primary file-btn">Add songs<input class="file-input" type="file" multiple accept="${accept}" data-library-add data-share-add></label>
+        ${folder}
+      </div>
+      ${n ? `<button class="btn ${sharing ? 'btn-primary btn-small' : 'btn-secondary'}" data-online="share">${sharing ? `Sharing ${n} song${n === 1 ? '' : 's'} · tap to stop` : `Share my ${n} song${n === 1 ? '' : 's'}`}</button>
+      <p class="hint">Keep this page open during the show.</p>` : ''}
     </div>`;
+  }
+
+  // Folder picking works in Chrome and Android. Where the browser can't pick a folder, only "Add songs" shows.
+  function canFolderPick() {
+    const i = document.createElement('input');
+    i.type = 'file';
+    return 'webkitdirectory' in i && !/iPhone|iPad|iPod/.test(navigator.userAgent);
   }
 
   function isHosting() {
@@ -548,5 +561,5 @@ window.Online = (() => {
   });
 
   setTimeout(start); // after window.Online exists, since start() re-renders
-  return { renderPlayer, homeCard, afterRender, pick, phoneCount, teamHasPhone, canPool, poolInfo, poolSongs, ownerLabel, fetchClip };
+  return { renderPlayer, homeCard, afterRender, pick, phoneCount, teamHasPhone, canPool, setSharing, songsChanged: sendSongs, poolInfo, poolSongs, ownerLabel, fetchClip };
 })();

@@ -628,7 +628,12 @@ app.addEventListener('change', async (e) => {
     return;
   }
   if (t.dataset.libField) { library[+t.dataset.lib][t.dataset.libField] = t.value.trim(); saveLibrary(); return; }
-  if (t.dataset.libraryAdd !== undefined && t.files.length) await addSongs(t.files);
+  if (t.dataset.libraryAdd !== undefined && t.files.length) {
+    await addSongs(t.files);
+    // Songs added from a joined phone's screen are shared right away.
+    if (t.dataset.shareAdd !== undefined && library.length) Online.setSharing(true);
+    else Online.songsChanged();
+  }
 });
 
 // Remember whether the song list is open across re-renders.
