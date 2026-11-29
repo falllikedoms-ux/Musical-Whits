@@ -354,6 +354,7 @@ async function playClip() {
     await clip.play();
     if (clip !== mine) { mine.stop(); return; }
     if (st.clipStart == null) st.clipStart = clip.start;
+    if (window.Online) Online.clipStarted(clip);
     updatePlayButton();
   } catch (e) {
     clip = null;
@@ -628,7 +629,12 @@ app.addEventListener('change', async (e) => {
     return;
   }
   if (t.dataset.libField) { library[+t.dataset.lib][t.dataset.libField] = t.value.trim(); saveLibrary(); return; }
-  if (t.dataset.libraryAdd !== undefined && t.files.length) await addSongs(t.files);
+  if (t.dataset.libraryAdd !== undefined && t.files.length) {
+    await addSongs(t.files);
+    // Songs added from a joined phone's screen are shared right away.
+    if (t.dataset.shareAdd !== undefined && library.length) Online.setSharing(true);
+    else Online.songsChanged();
+  }
 });
 
 // Remember whether the song list is open across re-renders.
